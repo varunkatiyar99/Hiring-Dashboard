@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Compensation Hiring Dashboard</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Segoe UI', sans-serif; background: #f0f2f5; color: #333; }
+
+    header {
+      background: #1a237e;
+      color: white;
+      padding: 20px 32px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    header h1 { font-size: 1.4rem; font-weight: 600; }
+    header span { font-size: 0.85rem; opacity: 0.75; }
+
+    .controls {
+      background: white;
+      padding: 16px 32px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      border-bottom: 1px solid #e0e0e0;
+      flex-wrap: wrap;
+    }
+    .controls label { font-weight: 600; font-size: 0.9rem; }
+    .controls select {
+      padding: 8px 14px;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+      font-size: 0.9rem;
+      min-width: 200px;
+      cursor: pointer;
+    }
+    .controls button {
+      padding: 8px 18px;
+      background: #1a237e;
+      color: white;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.9rem;
+    }
+    .controls button:hover { background: #283593; }
+
+    .main { padding: 24px 32px; }
+
+    .kpi-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+    .kpi-card {
+      background: white;
+      border-radius: 10px;
+      padding: 20px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+      border-left: 4px solid #1a237e;
+    }
+    .kpi-card .label { font-size: 0.78rem; color: #888; text-transform: uppercase; letter-spacing: 0.5px; }
+    .kpi-card .value { font-size: 1.6rem; font-weight: 700; color: #1a237e; margin-top: 6px; }
+    .kpi-card .sub { font-size: 0.78rem; color: #aaa; margin-top: 4px; }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+      margin-bottom: 24px;
+    }
+    @media (max-width: 900px) { .grid-2 { grid-template-columns: 1fr; } }
+
+    .card {
+      background: white;
+      border-radius: 10px;
+      padding: 20px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+    }
+    .card h3 { font-size: 0.95rem; font-weight: 600; margin-bottom: 16px; color: #444; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+    th { background: #f5f5f5; padding: 10px 12px; text-align: left; font-weight: 600; color: #555; border-bottom: 2px solid #e0e0e0; }
+    td { padding: 10px 12px; border-bottom: 1px solid #f0f0f0; }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: #fafafa; }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 12px;
+      font-size: 0.75rem;
+      font-weight: 600;
+    }
+    .badge-red { background: #ffebee; color: #c62828; }
+    .badge-green { background: #e8f5e9; color: #2e7d32; }
+    .badge-orange { background: #fff3e0; color: #e65100; }
+
+    .loading {
+      text-align: center;
+      padding: 60px;
+      color: #888;
+      font-size: 1rem;
+    }
+    .error {
+      background: #ffebee;
+      color: #c62828;
+      padding: 16px 24px;
+      border-radius: 8px;
+      margin: 24px 32px;
+    }
+
+    .above-p90-highlight { color: #c62828; font-weight: 700; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>Compensation Hiring Dashboard</h1>
+  <span id="last-updated"></span>
+</header>
+
+<div class="controls">
+  <label for="countryFilter">Country:</label>
+  <select id="countryFilter">
+    <option value="">-- Loading... --</option>
+  </select>
+  <button onclick="applyFilter()">Apply</button>
+  <button onclick="loadData()" style="background:#455a64;">&#8635; Refresh</button>
+</div>
+
+<div id="error-box" class="error" style="display:none;"></div>
+
+<div id="loading" class="loading">Loading data from Google Sheets...</div>
+<div id="dashboard" style="display:none;">
+  <div class="main">
+
+    <div class="kpi-row">
+      <div class="kpi-card">
+        <div class="label">Total Employees (Selected Country)</div>
+        <div class="value" id="kpi-total">-</div>
+        <div class="sub">in dataset</div>
+      </div>
+      <div class="kpi-card">
+        <div class="label">Hired Last 12 Months</div>
+        <div class="value" id="kpi-new">-</div>
+        <div class="sub">new hires</div>
+      </div>
+      <div class="kpi-card" style="border-left-color:#c62828;">
+        <div class="label">Above P90 (Last 12M)</div>
+        <div class="value above-p90-highlight" id="kpi-above-p90">-</div>
+        <div class="sub">% of new hires</div>
+      </div>
+      <div class="kpi-card" style="border-left-color:#2e7d32;">
+        <div class="label">Bands Covered</div>
+        <div class="value" id="kpi-bands">-</div>
+        <div class="sub">in selected country</div>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <h3>Median Salary by Band — New Hires (Last 12 Months)</h3>
+        <canvas id="medianChart" height="220"></canvas>
+      </div>
+      <div class="card">
+        <h3>Median Difference %: New Hires vs Existing Employees</h3>
+        <canvas id="diffChart" height="220"></canvas>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <h3>% Hired Above P90 by Band</h3>
+        <table id="aboveP90Table">
+          <thead><tr><th>Band</th><th>New Hires</th><th>Above P90</th><th>%</th><th>P90 Grid</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div class="card">
+        <h3>Top 5 Highest Paid Employees (Country)</h3>
+        <table id="top5Table">
+          <thead><tr><th>#</th><th>Emp ID</th><th>Name</th><th>Band</th><th>Salary</th><th>Currency</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:20px;">
+      <h3>Band-wise Median Detail — New Hires vs Others vs Grid P50</h3>
+      <table id="detailTable">
+        <thead>
+          <tr>
+            <th>Band</th>
+            <th>New Hire Median</th>
+            <th>Others Median</th>
+            <th>Diff %</th>
+            <th>Grid P10</th>
+            <th>Grid P50</th>
+            <th>Grid P90</th>
+            <th>Currency</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+
+  </div>
+</div>
+
+<script>
+  const API_KEY = 'AIzaSyBkKpaH1-OfZy9tpQwCf4wmBvRUjQObDyU';
+  const SHEET_ID = '1M2w-Wn8k3HjiG05H1yBajvdJSUGd-xhL3XFA-zIPk6M';
+
+  let empData = [];
+  let gridData = [];
+  let medianChartInst = null;
+  let diffChartInst = null;
+
+  async function fetchSheet(sheetName) {
+    const url = `https://sheets.googleapis.com/v4/spreadsheets/${SHEET_ID}/values/${encodeURIComponent(sheetName)}?key=${API_KEY}`;
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`Failed to fetch ${sheetName}: ${res.status} ${res.statusText}`);
+    const json = await res.json();
+    return json.values || [];
+  }
+
+  function parseRows(rows) {
+    if (!rows.length) return [];
+    const headers = rows[0].map(h => h.trim().toLowerCase().replace(/\s+/g, '_'));
+    return rows.slice(1).map(row => {
+      const obj = {};
+      headers.forEach((h, i) => { obj[h] = (row[i] || '').trim(); });
+      return obj;
+    });
+  }
+
+  function median(arr) {
+    if (!arr.length) return null;
+    const sorted = [...arr].sort((a, b) => a - b);
+    const mid = Math.floor(sorted.length / 2);
+    return sorted.length % 2 !== 0 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+  }
+
+  function fmt(num, currency) {
+    if (num === null || num === undefined) return '-';
+    return Number(num).toLocaleString() + (currency ? ' ' + currency : '');
+  }
+
+  function diffPct(a, b) {
+    if (!b || b === 0) return null;
+    return ((a - b) / b * 100).toFixed(1);
+  }
+
+  function parseDate(dateStr) {
+    if (!dateStr) return null;
+    // Try DD/MM/YYYY first
+    const dmyMatch = dateStr.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    if (dmyMatch) return new Date(+dmyMatch[3], +dmyMatch[2] - 1, +dmyMatch[1]);
+    // Try MM/DD/YYYY
+    const mdyMatch = dateStr.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    if (mdyMatch) return new Date(+mdyMatch[3], +mdyMatch[1] - 1, +mdyMatch[2]);
+    // Fallback
+    const d = new Date(dateStr);
+    return isNaN(d) ? null : d;
+  }
+
+  function isLast12Months(dateStr) {
+    const d = parseDate(dateStr);
+    if (!d) return false;
+    const cutoff = new Date();
+    cutoff.setFullYear(cutoff.getFullYear() - 1);
+    return d >= cutoff;
+  }
+
+  // Normalize band: strip "Group " prefix for comparison
+  function normBand(val) {
+    if (!val) return '';
+    return val.trim().replace(/^group\s*/i, '').toUpperCase();
+  }
+
+  function getColName(headers, candidates) {
+    for (const c of candidates) {
+      const found = headers.find(h => h.includes(c));
+      if (found) return found;
+    }
+    return null;
+  }
+
+  async function loadData() {
+    document.getElementById('loading').style.display = 'block';
+    document.getElementById('dashboard').style.display = 'none';
+    document.getElementById('error-box').style.display = 'none';
+
+    try {
+      const [sheet1, sheet2] = await Promise.all([
+        fetchSheet('Sheet1'),
+        fetchSheet('Sheet2')
+      ]);
+
+      empData = parseRows(sheet1);
+      gridData = parseRows(sheet2);
+
+      // detect column names flexibly
+      const empKeys = Object.keys(empData[0] || {});
+      window._cols = {
+        id:       getColName(empKeys, ['emp_id','id','employee_id']),
+        name:     getColName(empKeys, ['emp_name','name','employee_name']),
+        country:  getColName(empKeys, ['country']),
+        doj:      getColName(empKeys, ['date_of_joining','doj','joining','hire_date','start_date']),
+        band:     getColName(empKeys, ['band','grade','level']),
+        salary:   getColName(empKeys, ['annual_salary','salary']),
+        currency: getColName(empKeys, ['currency'])
+      };
+
+      const countries = [...new Set(empData.map(e => e[_cols.country]).filter(Boolean))].sort();
+      const sel = document.getElementById('countryFilter');
+      sel.innerHTML = countries.map(c => `<option value="${c}">${c}</option>`).join('');
+
+      document.getElementById('last-updated').textContent = 'Last refreshed: ' + new Date().toLocaleTimeString();
+      document.getElementById('loading').style.display = 'none';
+
+      applyFilter();
+    } catch (err) {
+      document.getElementById('loading').style.display = 'none';
+      const eb = document.getElementById('error-box');
+      eb.style.display = 'block';
+      eb.textContent = 'Error loading data: ' + err.message;
+    }
+  }
+
+  function applyFilter() {
+    const country = document.getElementById('countryFilter').value;
+    if (!country) return;
+
+    const c = window._cols;
+    const countryEmps = empData.filter(e => e[c.country] === country);
+    const newHires = countryEmps.filter(e => isLast12Months(e[c.doj]));
+    const others = countryEmps.filter(e => !isLast12Months(e[c.doj]));
+
+    const countryGrid = gridData.filter(g => {
+      const gc = Object.keys(g).find(k => k.includes('country'));
+      return gc && g[gc] === country;
+    });
+
+    const gridKeys = Object.keys(gridData[0] || {});
+    const gCols = {
+      country: getColName(gridKeys, ['country']),
+      band:    getColName(gridKeys, ['band','grade']),
+      p10:     getColName(gridKeys, ['p10']),
+      p50:     getColName(gridKeys, ['p50']),
+      p90:     getColName(gridKeys, ['p90']),
+      currency: getColName(gridKeys, ['currency','curr'])
+    };
+
+    const bands = ['B1','B2','B3','C1','C2','D1'];
+
+    // KPIs
+    document.getElementById('kpi-total').textContent = countryEmps.length;
+    document.getElementById('kpi-new').textContent = newHires.length;
+
+    const activeBands = [...new Set(countryEmps.map(e => normBand(e[c.band])).filter(Boolean))];
+    document.getElementById('kpi-bands').textContent = activeBands.length;
+
+    // above p90 overall %
+    let totalAbove = 0;
+    newHires.forEach(e => {
+      const sal = parseFloat(e[c.salary]);
+      const gridRow = countryGrid.find(g => g[gCols.band] && e[c.band] && normBand(g[gCols.band]) === normBand(e[c.band]));
+      if (gridRow && !isNaN(sal)) {
+        const p90 = parseFloat(gridRow[gCols.p90]);
+        if (!isNaN(p90) && sal > p90) totalAbove++;
+      }
+    });
+    const abovePct = newHires.length ? ((totalAbove / newHires.length) * 100).toFixed(1) : '-';
+    document.getElementById('kpi-above-p90').textContent = abovePct + (newHires.length ? '%' : '');
+
+    // per-band analysis
+    const bandStats = bands.map(band => {
+      const bNew = newHires.filter(e => normBand(e[c.band]) === band);
+      const bOther = others.filter(e => normBand(e[c.band]) === band);
+      const gridRow = countryGrid.find(g => g[gCols.band] && normBand(g[gCols.band]) === band);
+
+      const newSals = bNew.map(e => parseFloat(e[c.salary])).filter(n => !isNaN(n));
+      const otherSals = bOther.map(e => parseFloat(e[c.salary])).filter(n => !isNaN(n));
+
+      const newMed = median(newSals);
+      const otherMed = median(otherSals);
+      const diff = (newMed !== null && otherMed !== null) ? diffPct(newMed, otherMed) : null;
+
+      const p10 = gridRow ? parseFloat(gridRow[gCols.p10]) : null;
+      const p50 = gridRow ? parseFloat(gridRow[gCols.p50]) : null;
+      const p90 = gridRow ? parseFloat(gridRow[gCols.p90]) : null;
+
+      const aboveP90Count = newSals.filter(s => p90 && s > p90).length;
+      const aboveP90Pct = newSals.length ? ((aboveP90Count / newSals.length) * 100).toFixed(1) : null;
+
+      const currency = bNew[0] ? bNew[0][c.currency] : (bOther[0] ? bOther[0][c.currency] : (gridRow ? gridRow[gCols.currency] : ''));
+
+      return { band, newMed, otherMed, diff, p10, p50, p90, aboveP90Count, aboveP90Pct, newCount: newSals.length, currency };
+    }).filter(b => b.newCount > 0 || b.otherMed !== null);
+
+    renderMedianChart(bandStats);
+    renderDiffChart(bandStats);
+    renderAboveP90Table(bandStats);
+    renderDetailTable(bandStats);
+    renderTop5(countryEmps, c);
+
+    document.getElementById('dashboard').style.display = 'block';
+  }
+
+  function renderMedianChart(stats) {
+    const ctx = document.getElementById('medianChart').getContext('2d');
+    if (medianChartInst) medianChartInst.destroy();
+    medianChartInst = new Chart(ctx, {
+      type: 'bar',
+      data: {
+        labels: stats.map(s => 'Group ' + s.band),
+        datasets: [
+          {
+            label: 'New Hire Median',
+            data: stats.map(s => s.newMed),
+            backgroundColor: '#3949ab'
+          },
+          {
+            label: 'Grid P50',
+            data: stats.map(s => s.p50),
+            backgroundColor: '#90caf9',
+            type: 'line',
+            borderColor: '#1565c0',
+            borderWidth: 2,
+            pointRadius: 4,
+            fill: false
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        plugins: { legend: { position: 'bottom' } },
+        scales: { y: { beginAtZero: false } }
+      }
+    });
+  }
+
+  function renderDiffChart(stats) {
+    const ctx = document.getElementById('diffChart').getContext('2d');
+    if (diffChartInst) diffChartInst.destroy();
+    const diffs = stats.map(s => s.diff !== null ? parseFloat(s.diff) : null);
+    diffChartInst = new Chart(ctx, {
+      type: 'bar',
+      data: {
+        labels: stats.map(s => 'Group ' + s.band),
+        datasets: [{
+          label: 'Diff % (New Hire vs Others)',
+          data: diffs,
+          backgroundColor: diffs.map(d => d === null ? '#ccc' : d > 0 ? '#ef9a9a' : '#a5d6a7')
+        }]
+      },
+      options: {
+        responsive: true,
+        plugins: { legend: { position: 'bottom' } },
+        scales: { y: { ticks: { callback: v => v + '%' } } }
+      }
+    });
+  }
+
+  function renderAboveP90Table(stats) {
+    const tbody = document.querySelector('#aboveP90Table tbody');
+    tbody.innerHTML = stats.map(s => {
+      const pct = s.aboveP90Pct;
+      const badge = pct === null ? '' :
+        parseFloat(pct) > 20 ? `<span class="badge badge-red">${pct}%</span>` :
+        parseFloat(pct) > 0  ? `<span class="badge badge-orange">${pct}%</span>` :
+                                `<span class="badge badge-green">0%</span>`;
+      return `<tr>
+        <td>Group ${s.band}</td>
+        <td>${s.newCount}</td>
+        <td>${s.aboveP90Count}</td>
+        <td>${badge || '-'}</td>
+        <td>${s.p90 !== null ? Number(s.p90).toLocaleString() : '-'}</td>
+      </tr>`;
+    }).join('');
+  }
+
+  function renderDetailTable(stats) {
+    const tbody = document.querySelector('#detailTable tbody');
+    tbody.innerHTML = stats.map(s => {
+      const diff = s.diff;
+      const diffBadge = diff === null ? '-' :
+        parseFloat(diff) > 0 ? `<span class="badge badge-red">+${diff}%</span>` :
+        parseFloat(diff) < 0 ? `<span class="badge badge-green">${diff}%</span>` :
+                                `<span class="badge badge-green">0%</span>`;
+      return `<tr>
+        <td>Group ${s.band}</td>
+        <td>${s.newMed !== null ? Number(s.newMed).toLocaleString() : '-'}</td>
+        <td>${s.otherMed !== null ? Number(s.otherMed).toLocaleString() : '-'}</td>
+        <td>${diffBadge}</td>
+        <td>${s.p10 !== null ? Number(s.p10).toLocaleString() : '-'}</td>
+        <td>${s.p50 !== null ? Number(s.p50).toLocaleString() : '-'}</td>
+        <td>${s.p90 !== null ? Number(s.p90).toLocaleString() : '-'}</td>
+        <td>${s.currency || '-'}</td>
+      </tr>`;
+    }).join('');
+  }
+
+  function renderTop5(countryEmps, c) {
+    const sorted = [...countryEmps]
+      .filter(e => !isNaN(parseFloat(e[c.salary])))
+      .sort((a, b) => parseFloat(b[c.salary]) - parseFloat(a[c.salary]))
+      .slice(0, 5);
+
+    const tbody = document.querySelector('#top5Table tbody');
+    tbody.innerHTML = sorted.map((e, i) => `<tr>
+      <td>${i + 1}</td>
+      <td>${e[c.id] || '-'}</td>
+      <td>${e[c.name] || '-'}</td>
+      <td>${e[c.band] ? 'Group ' + e[c.band] : '-'}</td>
+      <td>${Number(parseFloat(e[c.salary])).toLocaleString()}</td>
+      <td>${e[c.currency] || '-'}</td>
+    </tr>`).join('');
+  }
+
+  loadData();
+</script>
+</body>
+</html>
